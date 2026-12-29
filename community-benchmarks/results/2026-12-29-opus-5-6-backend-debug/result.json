@@ -1,0 +1,217 @@
+{
+  "$schema": "../../schema.json",
+  "date": "2026-12-29",
+  "platform": "linux",
+  "claudeCode": "2.1.358",
+  "toolkitCommit": "07510ce1769031526ad701a85c6a7a74d282b66c",
+  "thirdParty": {
+    "superpowers": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "anthropic-skills": "c82f95bc9d46711013adb11f692bcd915f559ce0"
+  },
+  "model": "claude-opus-5-6",
+  "effort": "medium",
+  "seed": 575827636,
+  "isProjectContributor": false,
+  "topics": [
+    {
+      "topic": "debugging-stock",
+      "order": [
+        "toolkit",
+        "third-party",
+        "baseline"
+      ],
+      "runs": {
+        "baseline": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 7,
+            "total": 7
+          },
+          "skillChecks": {
+            "passed": 1,
+            "total": 1
+          },
+          "coverage": 1,
+          "codeQuality": 7,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 35,
+          "apiSeconds": 26,
+          "tokens": {
+            "input": 10,
+            "output": 2757,
+            "cacheRead": 75128,
+            "cacheWrite": 14410
+          },
+          "skillsLoaded": []
+        },
+        "toolkit": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 7,
+            "total": 7
+          },
+          "skillChecks": {
+            "passed": 1,
+            "total": 1
+          },
+          "coverage": 1,
+          "codeQuality": 7,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 99,
+          "apiSeconds": 23,
+          "tokens": {
+            "input": 8,
+            "output": 2574,
+            "cacheRead": 56245,
+            "cacheWrite": 14752
+          },
+          "skillsLoaded": [
+            "workflow-lab:root-cause"
+          ]
+        },
+        "third-party": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 7,
+            "total": 7
+          },
+          "skillChecks": {
+            "passed": 1,
+            "total": 1
+          },
+          "coverage": 1,
+          "codeQuality": 7,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 42,
+          "apiSeconds": 29,
+          "tokens": {
+            "input": 12,
+            "output": 3123,
+            "cacheRead": 109043,
+            "cacheWrite": 17539
+          },
+          "skillsLoaded": [
+            "superpowers:systematic-debugging"
+          ]
+        }
+      }
+    },
+    {
+      "topic": "backend-webhooks",
+      "order": [
+        "toolkit",
+        "third-party",
+        "baseline"
+      ],
+      "runs": {
+        "baseline": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 17,
+            "total": 17
+          },
+          "skillChecks": {
+            "passed": 1,
+            "total": 1
+          },
+          "coverage": 0.98,
+          "codeQuality": 7,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 88,
+          "apiSeconds": 82,
+          "tokens": {
+            "input": 10,
+            "output": 10580,
+            "cacheRead": 82192,
+            "cacheWrite": 21163
+          },
+          "skillsLoaded": []
+        },
+        "toolkit": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 17,
+            "total": 17
+          },
+          "skillChecks": {
+            "passed": 1,
+            "total": 1
+          },
+          "coverage": 0.98,
+          "codeQuality": 7,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 112,
+          "apiSeconds": 99,
+          "tokens": {
+            "input": 12,
+            "output": 12995,
+            "cacheRead": 102018,
+            "cacheWrite": 32782
+          },
+          "skillsLoaded": [
+            "workflow-lab:test-strength"
+          ]
+        },
+        "third-party": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 17,
+            "total": 17
+          },
+          "skillChecks": {
+            "passed": 1,
+            "total": 1
+          },
+          "coverage": 0.98,
+          "codeQuality": 7,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 96,
+          "apiSeconds": 92,
+          "tokens": {
+            "input": 10,
+            "output": 12063,
+            "cacheRead": 99429,
+            "cacheWrite": 29479
+          },
+          "skillsLoaded": [
+            "superpowers:test-driven-development"
+          ]
+        }
+      }
+    }
+  ],
+  "feedback": {
+    "helped": "The projects are small and can be run without packages, so the results can easily be reviewed by just running the code.",
+    "gotInTheWay": "\"contained\" and \"robust\" contradict each other when a work fixes a fault, or just reports it. The three debugging-stock fixes are almost the same, so they can't be seperated."
+  }
+}
