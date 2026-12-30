@@ -1,0 +1,230 @@
+diff --git a/src/schedule.mjs b/src/schedule.mjs
+index a2966dc..ac8bb35 100644
+--- a/src/schedule.mjs
++++ b/src/schedule.mjs
+@@ -1,4 +1,132 @@
+ // See docs/rules.md.
++// All money is calculated with BigInt fractions, so no float error can move a cent.
++
++// A monthly rate is (rate in hundredths of a percent) / MONTHLY.
++const MONTHLY = 120000n
++
++// n / d rounded to a whole number, halves up. Both are positive or zero.
++const divide = (n, d) => (2n * n + d) / (2n * d)
++
++function regularPayment(balance, rate, monthsLeft) {
++  const n = BigInt(monthsLeft)
++  if (rate === 0n) return divide(balance, n)
++  const grown = (MONTHLY + rate) ** n
++  return divide(balance * rate * grown, MONTHLY * (grown - MONTHLY ** n))
++}
++
++function check(ok, message) {
++  if (!ok) throw new RangeError(message)
++}
++
++const isWhole = (value, min, max = Number.MAX_SAFE_INTEGER) =>
++  Number.isInteger(value) && value >= min && value <= max
++
++function toHundredths(rate) {
++  check(
++    typeof rate === 'number' && rate >= 0 && rate <= 30 && Math.round(rate * 100) / 100 === rate,
++    `rate must be from 0 to 30 with at most two decimals: ${rate}`,
++  )
++  return BigInt(Math.round(rate * 100))
++}
++
++function byMonth(entries, months, name, read) {
++  const map = new Map()
++  for (const entry of entries) {
++    check(isWhole(entry.month, 1, months), `${name}: month is outside the term: ${entry.month}`)
++    check(!map.has(entry.month), `${name}: two entries in month ${entry.month}`)
++    map.set(entry.month, read(entry))
++  }
++  return map
++}
++
++// Fixed-point scale for the effective rate.
++const ONE = 1n << 256n
++
++// The largest g with g^12 <= x, both in fixed point (Newton's method, from above).
++function twelfthRoot(x) {
++  const target = x * ONE ** 11n
++  let g = 1n << BigInt(Math.ceil(target.toString(2).length / 12))
++  for (;;) {
++    const next = (11n * g + target / g ** 11n) / 12n
++    if (next >= g) return g
++    g = next
++  }
++}
++
++// flows[m - 1] is what is paid after m months.
++function effectiveRate(flows, received) {
++  // Is the effective rate below (k + 0.5) hundredths of a percent?
++  const isBelow = (k) => {
++    const growth = twelfthRoot((ONE * (20001n + 2n * k)) / 20000n)
++    let worth = 0n
++    for (let m = flows.length - 1; m >= 0; m--) worth = ((worth + flows[m] * ONE) * ONE) / growth
++    // The margin absorbs truncation, so that an exact half is rounded up.
++    return received * ONE - worth > ONE >> 128n
++  }
++  let low = 0n
++  let high = 1n
++  while (!isBelow(high)) [low, high] = [high + 1n, high * 2n]
++  while (low < high) {
++    const middle = (low + high) / 2n
++    if (isBelow(middle)) high = middle
++    else low = middle + 1n
++  }
++  return Number(low) / 100
++}
++
+ export function createSchedule(loan) {
+-  throw new Error('Not implemented yet')
++  const { amount, rate, months, fee = 0, extra = [], changes = [] } = loan
++  check(isWhole(amount, 1), `amount must be a whole number above 0: ${amount}`)
++  check(isWhole(months, 1, 480), `months must be a whole number from 1 to 480: ${months}`)
++  check(isWhole(fee, 0, amount - 1), `fee must be a whole number from 0 to below the amount: ${fee}`)
++  let yearly = toHundredths(rate)
++  const extras = byMonth(extra, months, 'extra', (entry) => {
++    check(isWhole(entry.amount, 1), `extra payment must be a whole number above 0: ${entry.amount}`)
++    return BigInt(entry.amount)
++  })
++  const newRates = byMonth(changes, months, 'changes', (entry) => toHundredths(entry.rate))
++
++  let balance = BigInt(amount)
++  let regular = regularPayment(balance, yearly, months)
++  let totalInterest = 0n
++  let totalPaid = 0n
++  const payments = []
++  const flows = []
++
++  for (let month = 1; balance > 0n; month++) {
++    if (newRates.has(month)) {
++      yearly = newRates.get(month)
++      regular = regularPayment(balance, yearly, months - month + 1)
++    }
++    const interest = divide(balance * yearly, MONTHLY)
++    const isLast = month === months || balance + interest <= regular
++    const payment = isLast ? balance + interest : regular
++    const principal = payment - interest
++    balance -= principal
++    const wanted = extras.get(month) ?? 0n
++    const paidExtra = wanted < balance ? wanted : balance
++    balance -= paidExtra
++
++    totalInterest += interest
++    totalPaid += payment + paidExtra
++    flows.push(payment + paidExtra)
++    payments.push({
++      month,
++      payment: Number(payment),
++      interest: Number(interest),
++      principal: Number(principal),
++      extra: Number(paidExtra),
++      balance: Number(balance),
++    })
++  }
++
++  // Every other number is at most this one.
++  check(totalPaid <= BigInt(Number.MAX_SAFE_INTEGER), 'the loan is too large to give exact cents')
++
++  return {
++    payments,
++    totalInterest: Number(totalInterest),
++    totalPaid: Number(totalPaid),
++    effectiveRate: effectiveRate(flows, BigInt(amount - fee)),
++  }
+ }
+diff --git a/test/schedule.test.mjs b/test/schedule.test.mjs
+new file mode 100644
+index 0000000..2889c90
+--- /dev/null
++++ b/test/schedule.test.mjs
+@@ -0,0 +1,86 @@
++// Expected numbers were cross-checked with a separate Python implementation of docs/rules.md.
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { createSchedule } from '../src/schedule.mjs'
++
++const base = { amount: 1000000, rate: 5.4, months: 24, fee: 15000 }
++const row = (month, payment, interest, principal, extra, balance) =>
++  ({ month, payment, interest, principal, extra, balance })
++const totals = ({ totalInterest, totalPaid, effectiveRate }) => [totalInterest, totalPaid, effectiveRate]
++
++test('a regular loan', () => {
++  const s = createSchedule(base)
++  assert.equal(s.payments.length, 24)
++  assert.deepEqual(s.payments[0], row(1, 44051, 4500, 39551, 0, 960449))
++  assert.deepEqual(s.payments[23], row(24, 44046, 197, 43849, 0, 0))
++  assert.deepEqual(totals(s), [57219, 1057219, 7.11])
++})
++
++test('an extra payment keeps the payment, a changed rate recalculates it', () => {
++  const s = createSchedule({ ...base, extra: [{ month: 6, amount: 50000 }], changes: [{ month: 13, rate: 6.15 }] })
++  assert.deepEqual(s.payments[5], row(6, 44051, 3602, 40449, 50000, 710008))
++  assert.equal(s.payments[6].payment, 44051)
++  assert.deepEqual(s.payments[12], row(13, 39803, 2368, 37435, 0, 424663))
++  assert.deepEqual(s.payments[23], row(24, 39803, 203, 39600, 0, 0))
++  assert.deepEqual(totals(s), [56248, 1056248, 7.38])
++})
++
++test('half a cent of interest is rounded up', () => {
++  // 4200 × 15% / 12 = 52.5
++  const s = createSchedule({ amount: 4200, rate: 15, months: 12 })
++  assert.equal(s.payments[0].interest, 53)
++  assert.deepEqual(totals(s), [349, 4549, 16.07])
++})
++
++test('without interest, half a cent of payment is rounded up', () => {
++  const s = createSchedule({ amount: 1001, rate: 0, months: 2 })
++  assert.deepEqual(s.payments.map((p) => p.payment), [501, 500])
++  assert.equal(s.effectiveRate, 0)
++})
++
++test('an extra payment never exceeds the balance, and nothing follows', () => {
++  const s = createSchedule({ amount: 1000, rate: 0, months: 10, extra: [{ month: 2, amount: 5000 }, { month: 3, amount: 1 }] })
++  assert.deepEqual(s.payments, [row(1, 100, 0, 100, 0, 900), row(2, 100, 0, 100, 800, 0)])
++  assert.equal(s.totalPaid, 1000)
++})
++
++test('ends as soon as balance and interest are no more than the payment', () => {
++  const s = createSchedule({ amount: 1000, rate: 0, months: 10, extra: [{ month: 1, amount: 700 }] })
++  assert.deepEqual(s.payments.map((p) => p.payment), [100, 100, 100])
++})
++
++test('a change in the first month replaces the rate', () => {
++  assert.deepEqual(
++    createSchedule({ ...base, rate: 9, changes: [{ month: 1, rate: 5.4 }] }),
++    createSchedule(base),
++  )
++})
++
++test('the effective rate counts the fee', () => {
++  // (101000 / 99000)^12 − 1 = 27.13%
++  const s = createSchedule({ amount: 100000, rate: 12, months: 1, fee: 1000 })
++  assert.equal(s.effectiveRate, 27.13)
++})
++
++test('accepts the limits', () => {
++  assert.equal(createSchedule({ amount: 1000000, rate: 30, months: 480 }).payments.length, 480)
++  assert.doesNotThrow(() => createSchedule({ amount: 100, rate: 0, months: 1, fee: 99 }))
++})
++
++test('refuses bad input', () => {
++  const bad = [
++    { amount: 0 }, { amount: 100.5 }, { amount: '1000' },
++    { months: 0 }, { months: 481 }, { months: 1.5 },
++    { rate: -0.01 }, { rate: 30.01 }, { rate: 5.401 }, { rate: '5' }, { rate: NaN },
++    { fee: -1 }, { fee: 1.5 }, { fee: base.amount },
++    { extra: [{ month: 1, amount: 0 }] }, { extra: [{ month: 1, amount: 1.5 }] },
++    { extra: [{ month: 0, amount: 1 }] }, { extra: [{ month: 25, amount: 1 }] },
++    { extra: [{ month: 2, amount: 1 }, { month: 2, amount: 1 }] },
++    { changes: [{ month: 0, rate: 1 }] }, { changes: [{ month: 25, rate: 1 }] },
++    { changes: [{ month: 2, rate: 31 }] }, { changes: [{ month: 2, rate: 1.001 }] },
++    { changes: [{ month: 2, rate: 1 }, { month: 2, rate: 2 }] },
++  ]
++  for (const change of bad) {
++    assert.throws(() => createSchedule({ ...base, ...change }), RangeError, JSON.stringify(change))
++  }
++})

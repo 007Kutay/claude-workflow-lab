@@ -1,0 +1,238 @@
+diff --git a/src/planner.mjs b/src/planner.mjs
+index 269ef0f..5c5405f 100644
+--- a/src/planner.mjs
++++ b/src/planner.mjs
+@@ -1,4 +1,132 @@
+ // See docs/planner.md.
++//
++// The search goes in rounds: round n finds what can be reached with n legs. It runs twice:
++// forwards for the earliest arrival and the fewest changes, then backwards from that arrival
++// for the latest departure. "Backwards" is the same search on a mirrored timetable, where
++// trips run in reverse and every time is negated.
++
++// Built once for each timetable object, so a timetable must not be changed after it was searched.
++const networks = new WeakMap()
++
++function buildNetwork(stops, trips) {
++  const departures = new Map(Object.keys(stops).map((stop) => [stop, []]))
++  for (const trip of trips) {
++    for (let index = 0; index < trip.calls.length - 1; index++) {
++      const { stop, depart } = trip.calls[index]
++      departures.get(stop).push({ trip, index, depart })
++    }
++  }
++  for (const list of departures.values()) list.sort((a, b) => a.depart - b.depart)
++  return { stops, departures }
++}
++
++const mirror = (trip) => ({
++  id: trip.id,
++  calls: trip.calls.map(({ stop, arrive, depart }) => ({ stop, arrive: -depart, depart: -arrive })).reverse(),
++})
++
++function networksFor(timetable) {
++  let pair = networks.get(timetable)
++  if (!pair) {
++    pair = {
++      forwards: buildNetwork(timetable.stops, timetable.trips),
++      backwards: buildNetwork(timetable.stops, timetable.trips.map(mirror)),
++    }
++    networks.set(timetable, pair)
++  }
++  return pair
++}
++
++function firstNotBefore(list, time) {
++  let low = 0
++  let high = list.length
++  while (low < high) {
++    const middle = (low + high) >> 1
++    if (list[middle].depart < time) low = middle + 1
++    else high = middle
++  }
++  return low
++}
++
++// Earliest arrival at `target` before `limit`, and of those the one with the fewest legs.
++// The legs of the result are in the order from `target` back to `source`.
++function search({ stops, departures }, source, target, start, limit, maxRounds = Infinity) {
++  const ready = new Map([[source, start]]) // stop -> earliest time to get on a trip there
++  const scanned = new Map() // trip -> first call it has been ridden from
++  const rounds = [] // for each round: stop -> the leg that reached it
++  let improved = new Map([[source, { time: start, before: Infinity }]])
++  let best = limit
++  let bestRound = -1
++
++  for (let round = 0; improved.size > 0 && round < maxRounds; round++) {
++    // Departures from `before` on were already taken in an earlier round.
++    const boardings = new Map() // trip -> first call to get on at
++    for (const [stop, { time, before }] of improved) {
++      const list = departures.get(stop)
++      for (let i = firstNotBefore(list, time); i < list.length; i++) {
++        const { trip, index, depart } = list[i]
++        if (depart >= before || depart >= best) break
++        if (index < (boardings.get(trip) ?? scanned.get(trip) ?? Infinity)) boardings.set(trip, index)
++      }
++    }
++
++    const legs = new Map()
++    const next = new Map()
++    for (const [trip, board] of boardings) {
++      const last = Math.min(scanned.get(trip) ?? Infinity, trip.calls.length - 1)
++      scanned.set(trip, board)
++      for (let alight = board + 1; alight <= last; alight++) {
++        const { stop, arrive } = trip.calls[alight]
++        if (arrive >= best) break
++        if (stop === target) {
++          best = arrive
++          bestRound = round
++        } else {
++          const time = arrive + stops[stop].change
++          const before = ready.get(stop) ?? Infinity
++          if (time >= (next.get(stop)?.time ?? before)) continue
++          next.set(stop, { time, before })
++        }
++        legs.set(stop, { trip, board, alight })
++      }
++    }
++    for (const [stop, { time }] of next) ready.set(stop, time)
++    rounds.push(legs)
++    improved = next
++  }
++
++  if (bestRound < 0) return null
++
++  const path = []
++  let stop = target
++  for (let round = bestRound; stop !== source; round--) {
++    const leg = rounds[round].get(stop)
++    if (!leg) continue // this stop was reached in an earlier round
++    path.push(leg)
++    stop = leg.trip.calls[leg.board].stop
++  }
++  return { arrive: best, legs: path }
++}
++
+ export function findJourney(timetable, { from, to, after }) {
+-  throw new Error('Not implemented yet')
++  for (const stop of [from, to]) {
++    if (!Object.hasOwn(timetable.stops, stop)) throw new RangeError(`Unknown stop: ${stop}`)
++  }
++  if (from === to) return { depart: after, arrive: after, changes: 0, legs: [] }
++
++  const { forwards, backwards } = networksFor(timetable)
++  const earliest = search(forwards, from, to, after, Infinity)
++  if (!earliest) return null
++
++  // Times are whole minutes, so a limit of -after + 1 still allows leaving at `after`.
++  const latest = search(backwards, to, from, -earliest.arrive, -after + 1, earliest.legs.length)
++
++  // The path was found from `to` on the mirrored timetable, so it starts at `from`.
++  const legs = latest.legs.map(({ trip, board, alight }) => {
++    // On a mirrored trip, the leg is got on at `alight` and left at `board`.
++    const on = trip.calls[alight]
++    const off = trip.calls[board]
++    return { trip: trip.id, from: on.stop, to: off.stop, depart: -on.arrive, arrive: -off.depart }
++  })
++  return { depart: legs[0].depart, arrive: earliest.arrive, changes: legs.length - 1, legs }
+ }
+diff --git a/test/planner.test.mjs b/test/planner.test.mjs
+new file mode 100644
+index 0000000..66fe1d9
+--- /dev/null
++++ b/test/planner.test.mjs
+@@ -0,0 +1,94 @@
++import assert from 'node:assert/strict'
++import { readFileSync } from 'node:fs'
++import { test } from 'node:test'
++import { findJourney } from '../src/planner.mjs'
++
++const small = JSON.parse(readFileSync(new URL('../data/small.json', import.meta.url)))
++
++// Tries every possible journey. Only usable for tiny timetables.
++function bruteForce({ stops, trips }, { from, to, after }) {
++  let best = null
++  const compare = (a, b) => a.arrive - b.arrive || a.changes - b.changes || b.depart - a.depart
++  const extend = (stop, time, depart, count, previous) => {
++    if (count === 5) return
++    for (const trip of trips) {
++      if (trip === previous) continue
++      trip.calls.slice(0, -1).forEach((on, i) => {
++        if (on.stop !== stop || on.depart < time) return
++        for (const off of trip.calls.slice(i + 1)) {
++          const found = { depart: depart ?? on.depart, arrive: off.arrive, changes: count }
++          if (off.stop === to) {
++            if (!best || compare(found, best) < 0) best = found
++          } else extend(off.stop, off.arrive + stops[off.stop].change, found.depart, count + 1, trip)
++        }
++      })
++    }
++  }
++  extend(from, after, null, 0)
++  return best
++}
++
++// Checks that the legs can really be travelled and agree with the summary.
++function assertValid({ stops, trips }, { from, to, after }, journey) {
++  let stop = from
++  let time = after
++  let previous
++  for (const leg of journey.legs) {
++    assert.equal(leg.from, stop)
++    assert.notEqual(leg.trip, previous)
++    assert.ok(leg.depart >= time)
++    const { calls } = trips.find((trip) => trip.id === leg.trip)
++    const ridden = calls.some((on, i) => on.stop === leg.from && on.depart === leg.depart &&
++      calls.slice(i + 1).some((off) => off.stop === leg.to && off.arrive === leg.arrive))
++    assert.ok(ridden)
++    stop = leg.to
++    time = leg.arrive + stops[stop].change
++    previous = leg.trip
++  }
++  assert.equal(stop, to)
++  assert.equal(journey.depart, journey.legs[0].depart)
++  assert.equal(journey.arrive, journey.legs.at(-1).arrive)
++  assert.equal(journey.changes, journey.legs.length - 1)
++}
++
++test('finds a connection with a change', () => {
++  const query = { from: 'park', to: 'port', after: 485 }
++  const journey = findJourney(small, query)
++  assertValid(small, query, journey)
++  assert.deepEqual([journey.depart, journey.arrive, journey.changes], [490, 521, 1])
++})
++
++test('handles the special cases', () => {
++  assert.deepEqual(findJourney(small, { from: 'zoo', to: 'zoo', after: 7 }), { depart: 7, arrive: 7, changes: 0, legs: [] })
++  assert.equal(findJourney(small, { from: 'park', to: 'port', after: 5000 }), null)
++  assert.throws(() => findJourney(small, { from: 'park', to: 'moon', after: 0 }), RangeError)
++  assert.throws(() => findJourney(small, { from: 'toString', to: 'park', after: 0 }), RangeError)
++})
++
++test('agrees with trying every journey on random timetables', () => {
++  let seed = 1
++  const random = (n) => (seed = (seed * 48271) % 2147483647) % n
++  const names = ['a', 'b', 'c', 'd', 'e']
++  for (let run = 0; run < 3000; run++) {
++    const stops = Object.fromEntries(names.map((name) => [name, { name, change: random(4) }]))
++    const trips = Array.from({ length: 1 + random(7) }, (_, id) => {
++      let time = random(30)
++      const calls = Array.from({ length: 2 + random(4) }, () => {
++        const arrive = (time += random(6))
++        return { stop: names[random(names.length)], arrive, depart: (time += random(3)) }
++      })
++      return { id: `t${id}`, calls }
++    })
++    const timetable = { stops, trips }
++    const query = { from: names[random(5)], to: names[random(5)], after: random(20) }
++    if (query.from === query.to) continue
++    const expected = bruteForce(timetable, query)
++    const journey = findJourney(timetable, query)
++    const context = JSON.stringify({ timetable, query })
++    if (!expected) assert.equal(journey, null, context)
++    else {
++      assert.deepEqual({ depart: journey.depart, arrive: journey.arrive, changes: journey.changes }, expected, context)
++      assertValid(timetable, query, journey)
++    }
++  }
++})
