@@ -1,0 +1,211 @@
+{
+  "$schema": "../../schema.json",
+  "date": "2026-12-30",
+  "platform": "wsl2",
+  "claudeCode": "2.1.358",
+  "toolkitCommit": "07510ce1769031526ad701a85c6a7a74d282b66c",
+  "thirdParty": {
+    "superpowers": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "anthropic-skills": "c82f95bc9d46711013adb11f692bcd915f559ce0"
+  },
+  "model": "claude-sonnet-5-6",
+  "effort": "medium",
+  "seed": 38990922,
+  "isProjectContributor": false,
+  "topics": [
+    {
+      "topic": "algorithms-journeys",
+      "order": [
+        "third-party",
+        "toolkit",
+        "baseline"
+      ],
+      "runs": {
+        "baseline": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 8,
+            "total": 8
+          },
+          "skillChecks": {
+            "passed": 0,
+            "total": 0
+          },
+          "coverage": 1,
+          "codeQuality": 8,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 1,
+            "most": 2
+          },
+          "wallSeconds": 77,
+          "apiSeconds": 64,
+          "tokens": {
+            "input": 10,
+            "output": 9566,
+            "cacheRead": 85893,
+            "cacheWrite": 20981
+          },
+          "skillsLoaded": []
+        },
+        "toolkit": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 8,
+            "total": 8
+          },
+          "skillChecks": {
+            "passed": 0,
+            "total": 0
+          },
+          "coverage": 1,
+          "codeQuality": 8,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 1,
+            "most": 2
+          },
+          "wallSeconds": 129,
+          "apiSeconds": 63,
+          "tokens": {
+            "input": 8,
+            "output": 9496,
+            "cacheRead": 58459,
+            "cacheWrite": 20000
+          },
+          "skillsLoaded": []
+        },
+        "third-party": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 8,
+            "total": 8
+          },
+          "skillChecks": {
+            "passed": 0,
+            "total": 0
+          },
+          "coverage": 1,
+          "codeQuality": 8,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 1,
+            "most": 2
+          },
+          "wallSeconds": 74,
+          "apiSeconds": 58,
+          "tokens": {
+            "input": 10,
+            "output": 9058,
+            "cacheRead": 77550,
+            "cacheWrite": 29134
+          },
+          "skillsLoaded": []
+        }
+      }
+    },
+    {
+      "topic": "math-loans",
+      "order": [
+        "baseline",
+        "third-party",
+        "toolkit"
+      ],
+      "runs": {
+        "baseline": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 14,
+            "total": 14
+          },
+          "skillChecks": {
+            "passed": 6,
+            "total": 6
+          },
+          "coverage": 1,
+          "codeQuality": 8,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 77,
+          "apiSeconds": 59,
+          "tokens": {
+            "input": 8,
+            "output": 9302,
+            "cacheRead": 63543,
+            "cacheWrite": 19506
+          },
+          "skillsLoaded": []
+        },
+        "toolkit": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 14,
+            "total": 14
+          },
+          "skillChecks": {
+            "passed": 6,
+            "total": 6
+          },
+          "coverage": 1,
+          "codeQuality": 8,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 365,
+          "apiSeconds": 65,
+          "tokens": {
+            "input": 8,
+            "output": 10376,
+            "cacheRead": 64371,
+            "cacheWrite": 20042
+          },
+          "skillsLoaded": []
+        },
+        "third-party": {
+          "outcome": "completed",
+          "score": 1,
+          "checks": {
+            "passed": 14,
+            "total": 14
+          },
+          "skillChecks": {
+            "passed": 6,
+            "total": 6
+          },
+          "coverage": 1,
+          "codeQuality": 8,
+          "visualQuality": null,
+          "skillQuality": {
+            "points": 2,
+            "most": 2
+          },
+          "wallSeconds": 141,
+          "apiSeconds": 69,
+          "tokens": {
+            "input": 14,
+            "output": 10820,
+            "cacheRead": 167369,
+            "cacheWrite": 27577
+          },
+          "skillsLoaded": [
+            "superpowers:test-driven-development"
+          ]
+        }
+      }
+    }
+  ],
+  "feedback": {
+    "helped": "0/1/2 ölçeğinin ve her görev için tek bir own ölçütünün olması puanlamayı kolaylaştırdı. src/ ve test/ değişikliklerinin tek bir git diff içinde gelmesi stil ve kapsam kontrolünü hızlandırdı. Ayrıca algorithms-journeys tarafındaki rastgele zaman çizelgesi testleri, math-loans için yapılan Python çapraz kontrolleri ve modellerin varsayımlarla kenar durumları açıkça belirtmesi karar vermeyi rahatlattı.",
+    "gotInTheWay": "Birbirine çok yakın kopyaları tutarlı puanlamak ve doğruluk iddialarını yalnızca kodu okuyarak kontrol etmek en çok zaman alan kısımdı. algorithms-journeys tarafında aramanın neden en iyi sonucu verdiğinin kanıtlanmaması ve kuralların koda sıkı gömülü olması own puanında karar vermeyi zorlaştırdı. math-loans tarafında kopya 3'ün sabit noktalı efektif faiz hesabını ve kopya 2'deki yuvarlama payını elle doğrulamak uğraştırdı. Bahsedilen Python çapraz kontrol betikleri diff'lerde yer almıyordu."
+  }
+}
